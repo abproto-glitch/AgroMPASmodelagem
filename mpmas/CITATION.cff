@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "Se você usar este software, por favor cite-o conforme abaixo."
+title: "AgroMPMAS: sistema de apoio à decisão para adoção endógena de irrigação de precisão e IoT no nível da propriedade"
+type: software
+authors:
+  - given-names: "[NOME]"
+    family-names: "[SOBRENOME]"
+    affiliation: "[INSTITUIÇÃO]"
+# Após publicar no Zenodo, preencha o DOI:
+# doi: 10.5281/zenodo.XXXXXXX
+version: "1.0.0"
+date-released: "2026-06-20"
+license: "[ESCOLHER: MIT, Apache-2.0, etc.]"
+keywords:
+  - "MPMAS"
+  - "programação linear inteira mista"
+  - "irrigação de precisão"
+  - "IoT"
+  - "agricultura familiar"

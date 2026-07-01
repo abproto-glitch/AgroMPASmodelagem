@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<produtores>
+  <produtor id="F1" nome="Família 1" capital="20000" agua="6000" />
+</produtores>

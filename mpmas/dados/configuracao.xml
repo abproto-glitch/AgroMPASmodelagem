@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuracao periodo_id="T1" periodo_nome="Safra" custo_agua="0.30" custo_energia="0.50" desconto="0.95" big_m="1000" teto_credito="60000" juros_credito="0.05" retorno_poupanca="0" />

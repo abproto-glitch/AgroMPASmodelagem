@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tecnologias>
+  <tecnologia id="gota250" nome="Kit Gotejamento 250 m2" custo="350" cobertura="0.025" eficiencia="1500" />
+  <tecnologia id="gota500" nome="Kit Gotejamento 500 m2" custo="650" cobertura="0.05" eficiencia="1500" />
+  <tecnologia id="gotaHectare" nome="Kit Gotejamento por Hectare" custo="10000" cobertura="1.0" eficiencia="1500" />
+</tecnologias>

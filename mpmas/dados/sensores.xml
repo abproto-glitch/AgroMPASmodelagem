@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sensores>
+  <sensor id="umidadeSolo" nome="Sensor de Umidade (baixo custo)" custo="300" cobertura="0.5" />
+  <sensor id="umidadeSoloPro" nome="Sensor de Umidade Pro" custo="500" cobertura="1.0" />
+</sensores>

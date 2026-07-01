@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<culturas>
+  <cultura id="tomate" nome="Tomate de mesa" preco="2000" custo="50000" produtividade="80" agua_req="5000" bonus_precisao="18" preco_compra="2000" consumo="0" />
+  <cultura id="alface" nome="Alface" preco="1200" custo="18000" produtividade="25" agua_req="2500" bonus_precisao="2.5" preco_compra="1200" consumo="0" />
+</culturas>

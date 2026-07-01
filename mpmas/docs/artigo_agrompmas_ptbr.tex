@@ -1,0 +1,584 @@
+\documentclass[11pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[brazil]{babel}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+\newcommand{\Bin}{\{0,1\}}
+\newcommand{\Zmais}{\mathbb{Z}_{\ge 0}}
+\newtheorem{proposicao}{Proposição}
+
+\title{\textbf{AgroMPMAS: um modelo de Programação Linear Inteira Mista para\\
+decisões agrícolas com irrigação inteligente e IoT, com vínculos\\
+econômicos e tecnológicos corrigidos}}
+\author{[Autores]\\[2pt]\small [Instituição] --- [e-mail]}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.8em}
+
+\begin{abstract}
+\noindent\textbf{Resumo.}
+O AgroMPMAS é um sistema de apoio à decisão (SAD) web (PHP/XML), em processo de registro
+como programa de computador e desenvolvido a partir da abordagem MPMAS, que gera um modelo
+de Programação Linear Inteira Mista (PLIM) para maximizar o resultado econômico de uma
+propriedade agrícola, considerando área, água, capital, produção, vendas, tecnologias de
+irrigação e sensores IoT. O modelo é exportado para o formato CPLEX-LP e resolvido pelo GLPK ou,
+alternativamente, pelo CBC. Este artigo apresenta a formulação de forma explícita,
+diagnostica vínculos econômicos e tecnológicos que, na implementação inicial do sistema, impediam o
+modelo de representar qualquer benefício da irrigação inteligente e do IoT, e propõe uma
+formulação corrigida. Entre as correções estão a representação física da cobertura dos
+sensores --- cada sensor cobre um número finito de hectares ($\kappa$) e a quantidade de
+sensores é inteira --- e a \emph{seleção endógena de modelo}: o produtor informa, pela
+interface, o custo e a cobertura de cada modelo de kit de gotejamento e de cada modelo de
+sensor, e o solver escolhe \emph{qual} modelo adotar e \emph{quantas} unidades comprar.
+Aplicamos o modelo a um caso calibrado de \emph{horticultura familiar} irrigada em Goiás
+(tomate de mesa em gotejamento), com parâmetros de fontes públicas (Embrapa, Seapa, Pronaf)
+e da literatura. Adotar a irrigação de precisão eleva o resultado de R\$\,106.750 para
+R\$\,132.250 ($+23{,}9\%$) e a produtividade do tomate de $80$ para $98$\,t/ha,
+reduzindo a água aplicada em $30\%$. A análise de sensibilidade revela um \emph{limiar de
+crédito}: abaixo de $\sim$R\$\,30 mil de crédito do Pronaf, a família não consegue adotar
+a tecnologia --- evidenciando a barreira de capital à adoção pelo pequeno produtor.\\[4pt]
+\textbf{Palavras-chave:} otimização agrícola; PLIM; irrigação de precisão; Internet das
+Coisas; agricultura familiar; Goiás; MPMAS.
+\end{abstract}
+
+\noindent\textbf{Abstract.}
+{\small AgroMPMAS is a web-based decision-support system (PHP/XML), currently under
+registration as a computer program and built on the MPMAS approach, that generates a
+Mixed-Integer Linear Programming (MILP) model to maximise a farm's economic result,
+accounting for land, water, capital, production, sales, irrigation technologies and IoT
+sensors. The model is
+exported to CPLEX-LP and solved with GLPK or CBC. This paper states the formulation
+explicitly, diagnoses economic and technological linkages that prevented the system's initial
+implementation from representing any benefit of smart irrigation and IoT, and proposes a corrected
+formulation including a physical sensor-coverage constraint (each sensor covers a finite
+number of hectares; the sensor count is an integer variable) and \emph{endogenous model
+selection}: through the interface the grower enters the cost and coverage of each
+drip-kit model and each sensor model, and the solver decides \emph{which} model to adopt
+and \emph{how many} units to buy. We apply the model to a calibrated case of \emph{family horticulture} (drip-irrigated
+table tomato) in Goiás, Brazil, with parameters from public sources (Embrapa, Seapa,
+Pronaf) and the literature. Adopting precision irrigation raises the result from
+R\$\,106{,}750 to R\$\,132{,}250 ($+23.9\%$) and tomato yield from $80$ to $98$\,t/ha,
+cutting applied water by $30\%$. A sensitivity analysis reveals a \emph{credit threshold}:
+below about R\$\,30k of Pronaf credit the family cannot afford the technology, exposing
+the capital barrier to adoption by smallholders.}
+
+\section{Introdução}
+\label{sec:intro}
+
+Modelos de programação matemática no nível da propriedade --- como os da família MPMAS
+(\emph{Mathematical Programming-based Multi-Agent Systems}) --- vêm sendo usados para
+apoiar decisões agrícolas, mas costumam ficar distantes do usuário final. O AgroMPMAS é
+um sistema de apoio à decisão (SAD), em processo de registro como programa de computador e
+desenvolvido a partir da abordagem MPMAS, que aproxima esse tipo de modelo do produtor por
+meio de uma interface web leve: dados são mantidos em XML, um gerador monta o modelo PLIM,
+exporta-o para o formato LP e o resolve com solvers livres (GLPK e CBC), devolvendo o
+resultado em um painel.
+
+Na implementação inicial desse SAD, contudo, a irrigação inteligente e o IoT entravam no
+modelo apenas como custo, sem qualquer efeito sobre o uso da água ou a produtividade; em
+consequência, jamais eram recomendados pela solução ótima. Para que o sistema possa, de
+forma defensável, representar os benefícios da \emph{irrigação inteligente} e da
+\emph{Internet das Coisas (IoT)}, o seu núcleo de otimização precisa de duas garantias: (i)
+estar descrito de forma explícita e reprodutível; e (ii) conter os vínculos que façam essas
+tecnologias terem papel produtivo no modelo --- e não apenas custo. Este artigo trata das
+duas e, ao fazê-lo, enuncia uma contribuição que extrapola o sistema em si: um modo
+\emph{linear} de incorporar, em um modelo de otimização no nível da propriedade, a adoção
+endógena de irrigação de precisão e de sensores IoT com \emph{capacidade física de
+cobertura} e seleção de catálogo, demonstrado no SAD sobre um caso real de horticultura
+familiar em Goiás. A Seção~\ref{sec:arquitetura} descreve a arquitetura;
+a Seção~\ref{sec:formulacao} apresenta a formulação original, o diagnóstico e a
+formulação corrigida; a Seção~\ref{sec:implementacao} detalha a implementação; a
+Seção~\ref{sec:resultados} traz os resultados, inclusive a análise de \emph{quantos
+sensores são necessários}; e as Seções~\ref{sec:limitacoes} e~\ref{sec:conclusao}
+discutem limitações e conclusões.
+
+\section{Trabalhos relacionados}
+\label{sec:relacionados}
+
+A abordagem MPMAS combina programação matemática com simulação multiagente para
+representar decisões de agricultores e suas interações com o ambiente
+\cite{berger2001,schreinemachers2011}. Trabalhos recentes buscam reduzir a distância
+entre esses modelos e os usuários por meio de interfaces interativas leves, nas quais o
+agricultor altera parâmetros (área, capital, preços, produtividade) e visualiza um novo
+plano ótimo. O AgroMPMAS segue essa linha, porém substitui a camada de interface por
+PHP/XML e adota solvers livres via arquivo LP. Do lado tecnológico, a irrigação de
+precisão e o uso de sensores IoT (umidade do solo, clima) são amplamente associados a
+ganhos de eficiência no uso da água e de produtividade; a contribuição deste artigo é
+\emph{representar esses ganhos de forma linear} dentro do modelo de otimização, de modo
+que a adoção seja uma decisão endógena.
+
+\section{Arquitetura do sistema}
+\label{sec:arquitetura}
+
+O fluxo do AgroMPMAS é: \textbf{(1)} o usuário cadastra produtores, culturas, talhões,
+sensores e a configuração em formulários web, persistidos como XML em \texttt{dados/};
+\textbf{(2)} um \emph{ModelFactory} lê o XML e instancia o modelo PLIM; \textbf{(3)} um
+\emph{LpExporter} grava \texttt{output/modelo.lp} no formato CPLEX-LP; \textbf{(4)} o
+sistema invoca o GLPK (\texttt{glpsol}) e, se indisponível, o CBC; \textbf{(5)} um
+\emph{ResultParser} interpreta a solução e o painel exibe os indicadores. A separação
+entre dados (XML), modelo (classes de domínio e serviço) e solução (arquivo LP + solver)
+torna a formulação o núcleo substituível do sistema --- e é justamente esse núcleo que
+este artigo formaliza e corrige. A Figura~\ref{fig:arq} resume esse fluxo, do cadastro em
+XML à exibição dos indicadores no painel.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=5mm and 7mm,
+  box/.style={draw,rounded corners=2pt,minimum height=9mm,inner xsep=4pt,align=center,font=\small,fill=blue!4},
+  core/.style={draw,rounded corners=2pt,minimum height=9mm,inner xsep=4pt,align=center,font=\small,fill=orange!10},
+  >=Stealth]
+\node[box]            (web)    {Interface web\\(formulários)};
+\node[box,right=of web]   (xml)    {XML\\\texttt{dados/}};
+\node[core,right=of xml]  (mf)     {ModelFactory\\(instancia o PLIM)};
+\node[core,right=of mf]   (lp)     {LpExporter\\\texttt{modelo.lp}};
+\node[core,below=of lp]   (solver) {Solver livre\\GLPK / CBC};
+\node[box,left=of solver] (rp)     {ResultParser};
+\node[box,left=of rp]     (panel)  {Painel\\(indicadores)};
+\draw[->] (web)--(xml);
+\draw[->] (xml)--(mf);
+\draw[->] (mf)--(lp);
+\draw[->] (lp)--(solver);
+\draw[->] (solver)--(rp);
+\draw[->] (rp)--(panel);
+\end{tikzpicture}
+\caption{Arquitetura do AgroMPMAS. Os blocos em destaque (laranja) formam o
+\emph{núcleo de otimização} --- a formulação PLIM, sua exportação para LP e a resolução por
+solver livre --- que este artigo formaliza e corrige.}
+\label{fig:arq}
+\end{figure}
+
+\section{Formulação matemática}
+\label{sec:formulacao}
+
+\subsection{Nomenclatura}
+\label{sec:nomenclatura}
+
+\medskip\noindent\textbf{Conjuntos e índices.}\\[2pt]
+\begin{tabular}{@{}p{1.7cm}p{13.2cm}@{}}
+$k\in\mathcal{K}$ & produtores (\emph{famílias rurais}); \\
+$t\in\mathcal{T}$ & períodos de planejamento, com índice cronológico $\tau(t)$; \\
+$s\in\mathcal{S}$ & talhões (setores de terra); \\
+$i\in\mathcal{I}$ & culturas; \\
+$j\in\mathcal{J}$ & tecnologias de irrigação; \\
+$d\in\mathcal{D}$ & sensores IoT; $\mathcal{D}_j\subseteq\mathcal{D}$ são os sensores que habilitam a tecnologia $j$. \\
+\end{tabular}
+
+\medskip\noindent\textbf{Parâmetros.}\\[2pt]
+\begin{tabular}{@{}p{1.7cm}p{13.2cm}@{}}
+$A_{k,t,s}$ & área disponível do talhão $s$ [ha]; \\
+$W_{k,t}$ & água disponível [m\(^3\)]; \quad $K_{k,t}$ capital de giro [R\$]; \\
+$p_{i,t}$ & preço de venda [R\$/un]; \quad $\pi_{i,t}$ preço de compra [R\$/un]; \\
+$c_{i,t,s}$ & custo de produção [R\$/ha]; \quad $\bar{y}_{i,t,s}$ produtividade [un/ha]; \\
+$r_{i,t,s}$ & necessidade hídrica [m\(^3\)/ha]; \quad $C_{i,k,t}$ consumo próprio [un]; \\
+$c^{\mathrm{w}},c^{\mathrm{e}}$ & custo unitário de água e de energia; \\
+$c^{\mathrm{kit}}_{j,t}$ & \textbf{custo de uma unidade do kit $j$ [R\$/unidade]}; \quad $c^{\mathrm{sen}}_{d,t}$ custo por sensor $d$ [R\$]; \\
+$\mathrm{cap}_j$ & \textbf{cobertura de uma unidade do kit $j$ [ha/unidade]}; \\
+$\sigma_j$ & água poupada por ha sob a tecnologia $j$ [m\(^3\)/ha]; \\
+$\beta_i$ & bônus de produtividade por ha monitorado [un/ha]; \\
+$\kappa_d$ & cobertura de uma unidade do sensor $d$ [ha/sensor]; \\
+$\overline{\mathrm{CR}}_{k,t}$ & teto de crédito; \quad $\rho$ juros; \quad $\eta$ retorno da poupança; \\
+$\delta\in(0,1]$ & fator de desconto. \\
+\end{tabular}
+
+\medskip\noindent\textbf{Variáveis de decisão} (contínuas e $\ge 0$, salvo indicação).\\[2pt]
+\begin{tabular}{@{}p{2.7cm}p{12.2cm}@{}}
+$x_{i,k,t,s}$ & área plantada com a cultura $i$ [ha]; \\
+$Y_{i,k,t,s}$ & quantidade colhida [un]; \\
+$q^{\mathrm{v}}_{i,k,t},\,q^{\mathrm{c}}_{i,k,t}$ & quantidade vendida / comprada [un]; \\
+$w_{k,t,s}$ & água aplicada [m\(^3\)]; \quad $e_{k,t}$ energia [kWh]; \\
+$a_{j,k,t,s}$ & área irrigada com a tecnologia $j$ [ha]; \\
+$g_{i,k,t,s}$ & área de precisão (gotejamento + sensor) da cultura $i$ [ha]; \\
+$\mathrm{sav}_{k,t},\,\mathrm{cr}_{k,t}$ & poupança e crédito [R\$]; \\
+$z_{j,k,t}\in\Bin$ & $=1$ se o \emph{modelo} de kit $j$ é o escolhido; \\
+$m_{j,k,t}\in\Zmais$ & \textbf{número de unidades do kit $j$ adquiridas (inteiro)}; \\
+$y_{d,k,t}\in\Bin$ & $=1$ se o \emph{modelo} de sensor $d$ é o escolhido; \\
+$n_{d,k,t}\in\Zmais$ & número de unidades do sensor $d$ adquiridas (inteiro). \\
+\end{tabular}
+
+\subsection{Modelo como implementado originalmente}
+\label{sec:original}
+
+A versão inicial maximizava o resultado econômico descontado
+\begin{align}
+\max\;\;\sum_{k}\sum_{t}\delta^{\tau(t)}\!\Bigg[
+\sum_{i} p_{i,t}\bigl(q^{\mathrm{v}}_{i,k,t}-q^{\mathrm{c}}_{i,k,t}\bigr)
+-\sum_{i}\sum_{s} c_{i,t,s}x_{i,k,t,s}
+-c^{\mathrm{w}}\!\sum_{s} w_{k,t,s}-c^{\mathrm{e}}e_{k,t} \notag\\
+-\sum_{j} c^{\mathrm{tec}}_{j,t}u_{j,k,t}
+-\sum_{d} c^{\mathrm{sen}}_{d,t}\iota_{d,k,t}
+\Bigg]
+\label{eq:obj-orig}
+\end{align}
+sujeito a terra, água disponível, demanda hídrica
+($\sum_i r_{i,t,s}x_{i,k,t,s}\le w_{k,t,s}$), capital, teto de produtividade
+($Y_{i,k,t,s}\le \bar y_{i,t,s}x_{i,k,t,s}$), vendas
+($q^{\mathrm{v}}_{i,k,t}\le \sum_s Y_{i,k,t,s}$), ativação da tecnologia
+($u_{j,k,t}\le M z_{j,k,t}$, com $M$ uma constante \emph{big-M}), limite do sensor ($\iota_{d,k,t}\le 1$) e um balanço de
+energia. Aqui $u_{j,k,t}$ é um ``uso'' da tecnologia e $\iota_{d,k,t}\in\Bin$ a adoção do
+sensor.
+
+\subsection{Diagnóstico}
+\label{sec:diagnostico}
+
+A inspeção de~\eqref{eq:obj-orig} e de suas restrições revela que a tecnologia e o IoT são
+\emph{economicamente inertes}:
+
+\begin{description}[leftmargin=2.2em,style=nextline]
+\item[\textnormal{(T1) Adoção sem benefício.}] $u_{j,k,t}$ e $\iota_{d,k,t}$ aparecem na
+objetivo apenas com coeficiente negativo e em nenhuma restrição que gere receita ou
+relaxe um recurso escasso; $z_{j,k,t}$ não tem coeficiente na objetivo. Logo, toda solução
+ótima faz $u^\star=0$ e $\iota^\star=0$: o modelo nunca recomenda irrigação inteligente
+nem IoT.
+\item[\textnormal{(T2) Água e produtividade desacopladas.}] $\bar y_{i,t,s}$ é exógena e
+independe da água e da tecnologia; aplicar mais água não aumenta a colheita.
+\item[\textnormal{(E1) Crédito livre e ilimitado.}] $\mathrm{cr}_{k,t}$ não tem custo nem
+teto, tornando a restrição de capital praticamente inócua.
+\item[\textnormal{(E2) Compra solta.}] $q^{\mathrm{c}}_{i,k,t}$ está na objetivo, mas em
+nenhuma restrição; sem balanço de consumo, $q^{\mathrm{c}\star}=0$.
+\item[\textnormal{(T3) Sensor sem capacidade física.}] Mesmo que se desse um papel ao
+sensor, modelá-lo como binário implicaria que \emph{um único} sensor cobre qualquer área,
+o que não é realista.
+\end{description}
+
+\subsection{Formulação corrigida}
+\label{sec:corrigida}
+
+Acrescentamos o conjunto mínimo de vínculos que tornam a adoção significativa, mantendo a
+linearidade. A variável inerte $u_{j,k,t}$ é substituída pela área irrigada
+$a_{j,k,t,s}$, e o sensor passa a ter \emph{capacidade}: a quantidade $n_{d,k,t}$ é
+inteira e cada sensor cobre $\kappa_d$ hectares.
+
+\paragraph{Função objetivo corrigida.}
+\begin{align}
+\max\;\;\sum_{k}\sum_{t}\delta^{\tau(t)}\!\Bigg[
+\sum_{i}\bigl(p_{i,t}q^{\mathrm{v}}_{i,k,t}-\pi_{i,t}q^{\mathrm{c}}_{i,k,t}\bigr)
+-\sum_{i}\sum_{s} c_{i,t,s}x_{i,k,t,s}
+-c^{\mathrm{w}}\!\sum_{s} w_{k,t,s}-c^{\mathrm{e}}e_{k,t} \notag\\
+-\sum_{j} c^{\mathrm{kit}}_{j,t} m_{j,k,t}
+-\sum_{d} c^{\mathrm{sen}}_{d,t} n_{d,k,t}
+-\rho\,\mathrm{cr}_{k,t}+\eta\,\mathrm{sav}_{k,t}
+\Bigg].
+\label{eq:obj-corr}
+\end{align}
+
+\paragraph{Vínculos tecnológicos.}
+\begin{flalign}
+& \text{(terra)}\quad \sum_{i} x_{i,k,t,s} \le A_{k,t,s} && \label{eq:terra}\\
+& \text{(água disponível)}\quad \sum_{s} w_{k,t,s} \le W_{k,t} && \label{eq:agua}\\
+& \text{(demanda hídrica c/ eficiência)}\quad \sum_{i} r_{i,t,s}x_{i,k,t,s}-\sum_{j}\sigma_j a_{j,k,t,s} \le w_{k,t,s} && \label{eq:demanda}\\
+& \text{(escolhe no máx.\ 1 kit)}\quad \sum_{j} z_{j,k,t} \le 1 && \label{eq:kitsel}\\
+& \text{(unidades só do kit escolhido)}\quad m_{j,k,t} \le \big\lceil \textstyle\sum_{s} A_{k,t,s}/\mathrm{cap}_j \big\rceil\, z_{j,k,t} && \label{eq:kitunit}\\
+& \text{(\textbf{capacidade do kit})}\quad \sum_{s} a_{j,k,t,s} \le \mathrm{cap}_j\, m_{j,k,t} && \label{eq:kitcap}\\
+& \text{(irriga só área plantada)}\quad \sum_{j} a_{j,k,t,s} \le \sum_{i} x_{i,k,t,s} && \label{eq:cobplantio}\\
+& \text{(escolhe no máx.\ 1 sensor)}\quad \sum_{d} y_{d,k,t} \le 1 && \label{eq:sensel}\\
+& \text{(unidades só do sensor escolhido)}\quad n_{d,k,t} \le \big\lceil \textstyle\sum_{s} A_{k,t,s}/\kappa_d \big\rceil\, y_{d,k,t} && \label{eq:senunit}\\
+& \text{(\textbf{cobertura dos sensores})}\quad \sum_{i}\sum_{s} g_{i,k,t,s} \le \sum_{d}\kappa_d\, n_{d,k,t} && \label{eq:cobertura}\\
+& \text{(bônus de produtividade)}\quad Y_{i,k,t,s} \le \bar y_{i,t,s}x_{i,k,t,s}+\beta_i g_{i,k,t,s} && \label{eq:prod}\\
+& \text{(área de precisão $\le$ plantio e gotejamento)}\quad g_{i,k,t,s} \le x_{i,k,t,s},\quad g_{i,k,t,s} \le \textstyle\sum_{j} a_{j,k,t,s} && \label{eq:precisao}
+\end{flalign}
+
+\paragraph{Vínculos econômicos.}
+\begin{flalign}
+& \text{(vendas)}\quad q^{\mathrm{v}}_{i,k,t} \le \sum_{s} Y_{i,k,t,s} && \label{eq:vendas}\\
+& \text{(balanço de consumo)}\quad \sum_{s} Y_{i,k,t,s}+q^{\mathrm{c}}_{i,k,t}-q^{\mathrm{v}}_{i,k,t} \ge C_{i,k,t} && \label{eq:balanco}\\
+& \text{(capital)}\quad \textstyle\sum_{i}\sum_{s} c_{i,t,s}x_{i,k,t,s}+\sum_{j} c^{\mathrm{kit}}_{j,t} m_{j,k,t} && \notag\\
+& \qquad\qquad +\textstyle\sum_{d} c^{\mathrm{sen}}_{d,t} n_{d,k,t}+\mathrm{sav}_{k,t}-\mathrm{cr}_{k,t} \le K_{k,t} && \label{eq:capital}\\
+& \text{(teto de crédito)}\quad \mathrm{cr}_{k,t} \le \overline{\mathrm{CR}}_{k,t} && \label{eq:credito}\\
+& \text{(energia)}\quad e_{k,t} = \kappa^{\mathrm{w}}\!\sum_{s} w_{k,t,s}+\kappa^{\mathrm{u}}\!\sum_{j}\sum_{s} a_{j,k,t,s} && \label{eq:energia}
+\end{flalign}
+com $x,Y,q^{\mathrm{v}},q^{\mathrm{c}},w,e,a,g,\mathrm{sav},\mathrm{cr}\ge 0$,
+$z_{j,k,t},y_{d,k,t}\in\Bin$ e $m_{j,k,t},n_{d,k,t}\in\Zmais$.
+
+As novidades em relação à implementação inicial do sistema \cite{relatorioanterior} são: (i) o kit de
+gotejamento e o sensor passam a ser \emph{unidades com capacidade} (cada unidade do kit
+$j$ cobre $\mathrm{cap}_j$ ha e custa $c^{\mathrm{kit}}_{j,t}$; cada sensor $d$ cobre
+$\kappa_d$ ha e custa $c^{\mathrm{sen}}_{d,t}$), de modo que o custo escala por área
+ou por kits pequenos (250--500\,m\(^2\)); e (ii) a \emph{seleção de um modelo}
+\eqref{eq:kitsel} e~\eqref{eq:sensel}, com as unidades atreladas ao modelo escolhido
+\eqref{eq:kitunit} e~\eqref{eq:senunit}. Esses limites de unidades usam cotas justas derivadas dos dados ($\lceil \sum_s A_{k,t,s}/\mathrm{cap}_j\rceil$, $\lceil \sum_s A_{k,t,s}/\kappa_d\rceil$) em vez de uma constante \emph{big-M} genérica, o que fortalece a relaxação linear. Assim o modelo decide \emph{qual} kit/sensor e
+\emph{quantas} unidades adquirir, comparando custo-benefício.
+
+\begin{proposicao}
+Seja $d$ o sensor escolhido e $j$ o kit escolhido. Para uma área monitorada
+$G^\star=\sum_{i,s}g^\star_{i,k,t,s}$ são necessárias ao menos $\lceil G^\star/\kappa_d\rceil$
+unidades de sensor e $\lceil G^\star/\mathrm{cap}_j\rceil$ unidades de kit; em particular,
+se $\kappa_d<\sum_s A_{k,t,s}$ pode ser ótimo adquirir mais de uma unidade de sensor.
+\end{proposicao}
+
+\section{Implementação}
+\label{sec:implementacao}
+
+O gerador (\texttt{SmartIrrigationMpmasModel}) constrói as variáveis e as
+restrições~\eqref{eq:terra}--\eqref{eq:energia} e delega a escrita ao \texttt{LpExporter},
+que emite o arquivo no formato CPLEX-LP (seções \texttt{Maximize}, \texttt{Subject To},
+\texttt{Bounds}, \texttt{General}, \texttt{Binary}). O \texttt{ModelFactory} popula os
+parâmetros a partir do XML. Os kits de gotejamento ficam num \textbf{catálogo}
+(\texttt{tecnologias.xml}: \texttt{custo} por unidade, \texttt{cobertura} $=\mathrm{cap}_j$
+em ha, \texttt{eficiencia} $=\sigma_j$) e os sensores em \texttt{sensores.xml}
+(\texttt{custo} por unidade, \texttt{cobertura} $=\kappa_d$). Cada cultura traz
+\texttt{bonus\_precisao} ($\beta_i$), \texttt{preco\_compra} e \texttt{consumo}; a
+configuração econômica global traz \texttt{teto\_credito}, \texttt{juros\_credito} e
+\texttt{retorno\_poupanca}. Pela interface, o produtor cadastra os modelos de kit e de
+sensor que considera (preço e cobertura de cada um), e o otimizador escolhe um modelo e o
+número de unidades. Os solvers são acionados por linha de comando: \texttt{glpsol
+-{}-lp modelo.lp -o resultado.txt} ou \texttt{cbc modelo.lp solve solu resultado.txt}.
+
+\section{Resultados e discussão}
+\label{sec:resultados}
+
+\paragraph{Instância de referência (horticultura familiar, Goiás).} Aplicamos o modelo a
+um caso calibrado a partir de fontes públicas e da literatura, representando uma horta
+familiar irrigada em Goiás --- maior produtor nacional de tomate, com rendimento médio em
+torno de $93$\,t/ha~\cite{seapa2025}. O produtor (\texttt{F1}, ``Família~1'') cultiva
+$A=1$\,ha, com capital próprio $K=\text{R\$}\,20.000$ e crédito do Pronaf (teto
+$\overline{\mathrm{CR}}=\text{R\$}\,60.000$, juros $\rho=5\%$ a.a.~\cite{pronaf}), e
+$W=6.000$\,m\(^3\) de água no ciclo. Culturas e parâmetros provêm dos orçamentos de
+produção da Embrapa para tomate de mesa em gotejamento~\cite{embrapaTomate}: tomate
+$(p,c,\bar y,r)=(2000\,\text{R\$/t};\,50.000\,\text{R\$/ha};\,80\,\text{t/ha};
+\,5.000\,\text{m}^3/\text{ha})$ e alface $(1200;18.000;25;2.500)$. Os coeficientes
+tecnológicos vêm de estudos de campo: o ganho de produtividade sob manejo por sensor é de
+$\sim$22--28\%~\cite{deficitDrip} (adotamos $\beta_{\text{tomate}}=18$\,t/ha,
+$\beta_{\text{alface}}=2{,}5$) e a economia de água do gotejamento, de
+$\sim$20--40\%~\cite{smartIrrig} ($\sigma=1.500$\,m\(^3\)/ha). O \emph{catálogo de kits}
+(cobertura; custo) traz 250\,m\(^2\) $(0{,}025\,\text{ha};\,\text{R\$}\,350)$, 500\,m\(^2\)
+$(0{,}05;\,650)$ e por hectare $(1{,}0;\,10.000)$; o \emph{catálogo de sensores} usa
+unidades de baixo custo ($\sim$US\$\,8--10 por sensor capacitivo~\cite{lowcostSensor}):
+umidade $(\kappa=0{,}5\,\text{ha};\,\text{R\$}\,300)$ e umidade Pro $(1{,}0;\,500)$.
+
+\begin{table}[t]
+\centering
+\caption{Plano ótimo da horta familiar: sem adoção \emph{vs.}\ com irrigação de precisão (CBC).}
+\label{tab:res}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Grandeza & Sem adoção & \textbf{Com precisão (ótimo)} \\
+\midrule
+Resultado econômico (R\$)        & $106.750{,}00$ & $\mathbf{132.249{,}98}$ \\
+Kit escolhido                    & ---            & \textbf{por hectare} \\
+Sensor escolhido                 & ---            & \textbf{umidade Pro} \\
+Tomate plantado (ha)             & $1{,}0$        & $1{,}0$ \\
+Área sob precisão (ha)           & $0$            & $\mathbf{1{,}0}$ \\
+Tomate colhido (t)               & $80$           & $\mathbf{98}$ \\
+Água aplicada (m\(^3\))          & $5.000$        & $\mathbf{3.500}$ \\
+Crédito Pronaf usado (R\$)       & $30.000$       & $40.500$ \\
+Custo de kit / sensor (R\$)      & $0$            & $10.000\,/\,500$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Adotar a irrigação de precisão eleva o resultado de R\$\,106.750 para R\$\,132.250
+($+23{,}9\%$), com a produtividade do tomate subindo de $80$ para $98$\,t/ha ($+22{,}5\%$)
+e a água aplicada caindo $30\%$ ($5.000\to 3.500$\,m\(^3\)/ha). O baseline \emph{sem adoção}
+é o ótimo do mesmo produtor com a tecnologia \emph{indisponível} (kits e sensores
+desabilitados), no mesmo ambiente de crédito (teto de R\$\,60.000); ele não deve ser
+confundido com o cenário de crédito baixo da Tabela~\ref{tab:sens}, embora coincida
+numericamente com o ponto de teto $=$\,R\$\,30.000, no qual o orçamento, por si só, já
+inviabiliza a adoção.
+
+\paragraph{Seleção de modelo.} O otimizador escolhe o \emph{kit por hectare}
+(R\$\,$10.000$/ha) em vez dos kits pequenos (equivalentes a R\$\,$13$--$14$ mil/ha) e o
+\emph{sensor umidade Pro} ($\kappa=1{,}0$\,ha, uma unidade de R\$\,$500$) em vez do sensor
+de baixo custo ($\kappa=0{,}5$, que exigiria duas unidades, R\$\,$600$, para o mesmo
+hectare). A escolha depende do custo por área \emph{e} da granularidade discreta das
+unidades.
+
+\paragraph{Um sensor é suficiente?} Depende da cobertura. Com o sensor Pro ($\kappa=1{,}0$)
+uma unidade cobre o hectare; com o sensor de baixo custo ($\kappa=0{,}5$) seriam
+necessárias $\lceil 1/0{,}5\rceil=2$ unidades, e com $\kappa=0{,}25$, quatro. Em geral, são
+necessários $\lceil G^\star/\kappa_d\rceil$ sensores para a área monitorada $G^\star$.
+
+\paragraph{O crédito limita a adoção (achado principal).} Variando o teto de crédito do
+Pronaf (Tabela~\ref{tab:sens} e Figura~\ref{fig:credito}), surge um \emph{limiar de adoção}:
+a precisão só começa a ser adotada em torno de R\$\,$33$ mil, atinge cobertura plena
+($1{,}0$\,ha) a partir de $\sim$R\$\,$42$ mil e, acima disso, o crédito deixa de ser
+restritivo (o ótimo usa R\$\,$40.500$); \textbf{abaixo de $\sim$R\$\,$30$ mil a família não
+consegue adotá-la}, pois o crédito mal cobre o custo de produção. Esse limiar expõe a
+barreira de \emph{capital} que, na prática, trava a adoção de tecnologia pelo pequeno
+produtor --- resultado de relevância direta para políticas de crédito e inclusão digital
+no campo.
+
+\begin{table}[t]
+\centering
+\caption{Sensibilidade ao teto de crédito do Pronaf (CBC).}
+\label{tab:sens}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Teto de crédito (R\$) & Área sob precisão (ha) & Resultado (R\$) \\
+\midrule
+$30.000$     & $0$ (não adota) & $106.750$ \\
+$35.000$     & $0{,}89$        & $116.600$ \\
+$40.000$     & $0{,}99$        & $130.827$ \\
+$\ge 42.000$ & $1{,}0$         & $132.250$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.84\linewidth]{fig_credito.pdf}
+\caption{Resultado econômico e área sob precisão em função do teto de crédito do Pronaf
+(instância de referência, 1\,ha). Na faixa destacada (\emph{limiar de adoção}) a precisão
+deixa de ser viável; acima de $\sim$R\$\,42 mil o crédito não é mais restritivo.}
+\label{fig:credito}
+\end{figure}
+
+\paragraph{Sensibilidade aos coeficientes tecnológicos e ao preço.} Como $\sigma$, $\beta$ e
+os preços carregam incerteza, variamos cada um isoladamente em torno da calibração
+(Tabela~\ref{tab:sens2}). A adoção da precisão é \emph{robusta}: mantém-se para
+$\beta_{\text{tomate}}\gtrsim 9$\,t/ha (ganho de $\sim$11\%, bem abaixo dos 22--28\% da
+literatura) e para variações de $\pm 30\%$ no preço do tomate. Já $\sigma$ tem efeito
+\emph{pequeno} sobre o resultado --- a precisão é adotada até mesmo com $\sigma=0$ ---,
+porque a água é barata (R\$\,0{,}30/m\(^3\)): nesta calibração, o caso econômico se sustenta
+no \emph{bônus de produtividade} ($\beta$), e não na economia de água ($\sigma$).
+
+\begin{table}[t]
+\centering
+\caption{Sensibilidade aos coeficientes tecnológicos e ao preço (instância de referência;
+* indica o valor calibrado).}
+\label{tab:sens2}
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Parâmetro variado & Valor & Precisão (ha) & Resultado (R\$) \\
+\midrule
+$\beta_{\text{tomate}}$ (t/ha) & $4{,}5$ ($5{,}6\%$)        & $0$     & $106.750$ \\
+                               & $9$ ($11\%$)              & $1{,}0$ & $114.250$ \\
+                               & \textbf{18} ($22{,}5\%$)* & $1{,}0$ & $132.250$ \\
+                               & $27$ ($34\%$)             & $1{,}0$ & $150.250$ \\
+\midrule
+$\sigma$ (m\(^3\)/ha)          & $0$                       & $1{,}0$ & $131.725$ \\
+                               & \textbf{1.500} ($30\%$)*  & $1{,}0$ & $132.250$ \\
+                               & $2.250$ ($45\%$)          & $1{,}0$ & $132.512$ \\
+\midrule
+$p_{\text{tomate}}$ (R\$/t)    & $1.400$ ($-30\%$)         & $1{,}0$ & $73.450$  \\
+                               & \textbf{2.000}*           & $1{,}0$ & $132.250$ \\
+                               & $2.600$ ($+30\%$)         & $1{,}0$ & $191.050$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Exercício de propriedade: dois talhões.} Para exercitar a estrutura
+\emph{whole-farm}, consideramos o mesmo produtor com dois talhões ($S_1=1{,}0$\,ha,
+$S_2=0{,}5$\,ha; total $1{,}5$\,ha) e o mesmo ambiente econômico. O ótimo
+(Tabela~\ref{tab:res2}) usa o crédito \emph{no teto} (R\$\,60.000) e planta $1{,}39$\,ha de
+tomate distribuídos pelos dois talhões, mas só financia \emph{precisão em $1{,}0$\,ha}: os
+$0{,}39$\,ha restantes ficam sem precisão e $0{,}11$\,ha em pousio. Aqui o fator limitante
+deixa de ser a terra ou a água e passa a ser o \emph{capital}: mesmo havendo área
+disponível, o crédito esgotado impede ampliar a cobertura. O caso ativa, simultaneamente, a
+alocação de culturas \emph{entre talhões}, a \emph{cobertura parcial} ($g<x$) e o teto de
+crédito, reforçando o achado anterior.
+
+\begin{table}[t]
+\centering
+\caption{Plano ótimo da propriedade com dois talhões (CBC).}
+\label{tab:res2}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Grandeza & Valor \\
+\midrule
+Resultado econômico (R\$)   & $173.492$ \\
+Crédito Pronaf usado (R\$)  & $60.000$ (teto) \\
+Tomate plantado (ha)        & $1{,}39$\quad($S_1$: $1{,}0$ + $S_2$: $0{,}39$) \\
+Área sob precisão (ha)      & $1{,}0$\quad($S_1$: $0{,}61$ + $S_2$: $0{,}39$) \\
+Tomate sem precisão (ha)    & $0{,}39$ \\
+Área em pousio (ha)         & $0{,}11$ \\
+Kit / sensor escolhidos     & por hectare ($\times 1$) / umidade Pro ($\times 1$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Discussão.} Com parâmetros calibrados de fontes públicas e da literatura, a
+irrigação inteligente e o IoT entram no plano ótimo por razões econômicas legítimas: o
+gotejamento relaxa a restrição hídrica via $\sigma$~\eqref{eq:demanda} e a área monitorada
+eleva a produtividade via $\beta$~\eqref{eq:prod}, condicionada a sensores
+suficientes~\eqref{eq:cobertura}. Mais do que confirmar o ganho, o modelo revela
+\emph{quando} ele é alcançável: a adoção é economicamente atrativa, mas fica condicionada
+ao acesso a crédito --- exatamente o apoio à decisão que o sistema se propõe a oferecer ao
+agricultor familiar.
+
+\section{Limitações e trabalhos futuros}
+\label{sec:limitacoes}
+
+A instância é calibrada com \emph{dados secundários} (Embrapa, Seapa, Pronaf) e faixas da
+literatura para $\sigma$, $\beta$ e $\kappa$, e não com dados primários de uma propriedade
+específica; em particular, $\kappa$ depende de solo, cultura e heterogeneidade do talhão, e
+a análise de sensibilidade (Tabelas~\ref{tab:sens} e~\ref{tab:sens2}) mostra que a adoção é
+robusta na faixa plausível de $\beta$, $\sigma$ e preço, embora a validação de campo
+permaneça necessária. O modelo é mono-período na instância de referência; a estrutura
+admite múltiplos períodos com transferência de poupança
+($K_{k,t}+(1{+}\eta)\mathrm{sav}_{k,t-1}$), o que constitui extensão natural. Trabalhos
+futuros incluem incerteza (preços e clima), zonas de manejo explícitas por talhão e
+integração com leitura automática de sensores via XML/API.
+
+\section{Conclusão}
+\label{sec:conclusao}
+
+Apresentamos a formulação PLIM do AgroMPMAS de forma explícita, diagnosticamos cinco
+vínculos econômicos e tecnológicos que impediam a implementação inicial do sistema de
+representar os benefícios da irrigação inteligente e do IoT, e propusemos uma formulação
+corrigida --- núcleo de otimização do AgroMPMAS, em registro como programa de computador ---
+que inclui a capacidade física dos sensores. A correção é leve (mantém a linearidade) e
+suficiente para que a adoção de tecnologia e de sensores se torne uma decisão endógena e
+economicamente motivada. Num caso calibrado de horticultura familiar em Goiás, a adoção da irrigação de precisão
+eleva o resultado de R\$\,106.750 para R\$\,132.250 e a produtividade do tomate de $80$
+para $98$\,t/ha; sobretudo, a análise de sensibilidade revela um \emph{limiar de crédito}
+abaixo do qual o pequeno produtor não consegue adotar a tecnologia --- um achado de
+relevância para políticas de crédito e inclusão digital.
+
+\section*{Disponibilidade de dados e código}
+O código-fonte do AgroMPMAS (PHP), os arquivos de dados (XML), o modelo exportado
+(\texttt{modelo.lp}) e os \emph{scripts} de validação e de geração das figuras estão
+disponíveis em repositório público [URL/DOI a completar --- p.\,ex.\ Zenodo ou GitHub],
+permitindo reproduzir integralmente a instância de referência, o exercício de dois talhões e
+as análises de sensibilidade com os solvers livres GLPK ou CBC.
+
+\begin{thebibliography}{9}
+\small
+\bibitem{berger2001} BERGER, T. Agent-based spatial models applied to agriculture: a
+simulation tool for technology diffusion, resource use changes and policy analysis.
+\textit{Agricultural Economics}, 2001.
+\bibitem{schreinemachers2011} SCHREINEMACHERS, P.; BERGER, T. An agent-based simulation
+model of human--environment interactions in agricultural systems. \textit{Environmental
+Modelling \& Software}, 2011.
+\bibitem{makhorin} MAKHORIN, A. \textit{GNU Linear Programming Kit (GLPK)}. Free Software
+Foundation.
+\bibitem{cbc} FORREST, J.; LOUGEE-HEIMER, R. \textit{CBC User Guide / COIN-OR Branch and
+Cut}. COIN-OR Foundation.
+\bibitem{seapa2025} SEAPA-GO. \textit{Agro em Dados --- Tomate}. Secretaria de Estado de
+Agricultura, Pecuária e Abastecimento de Goiás, fev. 2025.
+\bibitem{embrapaTomate} EMBRAPA HORTALIÇAS. \textit{Orçamento e sistema de produção do
+tomate de mesa (irrigação por gotejamento)}. Embrapa.
+\bibitem{pronaf} BRASIL. \textit{Programa Nacional de Fortalecimento da Agricultura
+Familiar (Pronaf)} --- Lei n.\,11.326/2006 e condições de crédito de custeio.
+\bibitem{deficitDrip} MUKHERJEE, S. \textit{et al.} Growth, Yield and Water Productivity of
+Tomato as Influenced by Deficit Irrigation Water Management. \textit{Environmental
+Processes}, v.\,10, n.\,1, art.\,10, 2023. DOI: 10.1007/s40710-023-00624-z.
+\bibitem{smartIrrig} LAKHIAR, I. A. \textit{et al.} A Review of Precision Irrigation
+Water-Saving Technology for Enhancing Water Use Efficiency, Crop Yield and Environmental
+Footprints. \textit{Agriculture (MDPI)}, v.\,14, n.\,7, art.\,1141, 2024. DOI: 10.3390/agriculture14071141.
+\bibitem{lowcostSensor} Characterization of Low-Cost Capacitive Soil-Moisture Sensors for
+IoT Networks (SKU:SEN0193). \textit{Sensors (MDPI)}, v.\,20, n.\,12, art.\,3585, 2020. DOI: 10.3390/s20123585.
+\bibitem{relatorioanterior} [Registro de programa de computador do AgroMPMAS (em processo) e
+versão anterior do sistema, baseada na abordagem MPMAS --- completar n.\,do processo e dados].
+\end{thebibliography}
+
+\vspace{4pt}
+\noindent{\footnotesize\textit{Nota:} as referências devem ter seus dados bibliográficos
+completados (volume, número, páginas, DOI) conforme as normas do veículo de publicação.}
+
+\end{document}
